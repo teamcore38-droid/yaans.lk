@@ -61,3 +61,50 @@ test('out-of-order module responses do not replace the newly selected module', a
   resolveProducts({ rows: [{ _id: 'stale', title: 'Stale product' }] });
   await waitFor(() => expect(screen.queryByText('Stale product')).not.toBeInTheDocument()); expect(screen.getByText('Current storefront')).toBeInTheDocument();
 });
+
+test('product moderation table toggles badges with revision, drops unsafe thumbnail URLs, and omits delete', async () => {
+  const product = { _id: 'prd_1', title: 'Ceylon Cinnamon', sku: 'CIN-01', sellerName: 'Spice House', priceLkr: 1500, stock: 10, approvalStatus: 'pending', isFeatured: false, isDeal: false, images: ['javascript:alert(1)'], revision: 'rev-1' };
+  apiRequest.mockImplementation(async (_path, options) => options?.method === 'PUT' ? { message: 'Updated' } : { rows: [product], nextCursor: null });
+  render(<MemoryRouter><CoAdminConsole {...props()} /></MemoryRouter>);
+  await screen.findByText('Ceylon Cinnamon');
+  expect(screen.queryByRole('img', { name: 'Ceylon Cinnamon' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Featured' }));
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/admin/products/prd_1/moderation', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ isFeatured: true, revision: 'rev-1' }) })));
+});
+
+test('seller review table omits owner-only financial columns and enforces mandatory review reason', async () => {
+  const seller = { _id: 'sel_1', storeName: 'Kandy Crafts', sellerType: 'Artisan & Craft', city: 'Kandy', district: 'Kandy', status: 'pending', description: 'Handmade crafts', contactEmail: 'kandy@test.invalid', contactPhone: '0770000000' };
+  apiRequest.mockImplementation(async (_path, options) => options?.method === 'PUT' ? { message: 'Seller updated' } : { rows: [seller], nextCursor: null });
+  render(<MemoryRouter><CoAdminConsole {...props()} user={{ ...account, adminPermissions: ['sellers'] }} /></MemoryRouter>);
+  await screen.findByText('Kandy Crafts');
+  const table = screen.getByRole('table');
+  expect(within(table).queryByText(/Bank Account/i)).not.toBeInTheDocument();
+  expect(within(table).queryByText(/NIC\/BR/i)).not.toBeInTheDocument();
+  expect(within(table).queryByText(/Commission %/i)).not.toBeInTheDocument();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Approve Seller' }));
+  const saveButton = screen.getByRole('button', { name: 'Save seller review' });
+  expect(saveButton).toBeDisabled();
+  await user.type(screen.getByLabelText(/Review reason/i), 'Verified storefront photos and contact details');
+  expect(saveButton).toBeEnabled();
+  await user.click(saveButton);
+  await waitFor(() => expect(apiRequest).toHaveBeenCalledWith('/admin/sellers/sel_1/status', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ status: 'approved', rejectionReason: 'Verified storefront photos and contact details' }) })));
+});
+
+test('merchandising department editor rejects unsafe image URLs and omits owner-only department delete', async () => {
+  const category = { _id: 'cat_1', name: 'Spices', slug: 'spices', quadHeadline: 'Ceylon Spices', description: 'Fresh spices', imageUrl: '', subCategories: [{ name: 'Cinnamon', slug: 'cinnamon', imageUrl: '' }] };
+  apiRequest.mockImplementation(async (_path, options) => options?.method === 'PUT' ? { message: 'Department updated' } : { banners: [], categories: [category] });
+  render(<MemoryRouter><CoAdminConsole {...props()} user={{ ...account, adminPermissions: ['merchandising'] }} /></MemoryRouter>);
+  await screen.findByText('Ceylon Spices');
+  expect(screen.queryByTitle('Delete Department')).not.toBeInTheDocument();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  const urlInput = screen.getByPlaceholderText('https://res.cloudinary.com/...');
+  await user.clear(urlInput);
+  await user.type(urlInput, 'http://insecure.example/img.png');
+  await user.click(screen.getByRole('button', { name: 'Save Department Changes' }));
+  await screen.findByText('Department cover image must be a valid HTTPS or internal image URL.');
+  expect(apiRequest.mock.calls.some(([, opts]) => opts?.method === 'PUT')).toBe(false);
+});

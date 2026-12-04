@@ -33,15 +33,24 @@ function validateAddress(address) {
   return clean;
 }
 
+const publicOrderItems = (items) => Array.isArray(items) ? items.map(({ sellerDistrict: _sellerDistrict, ...item }) => item) : items;
+
 export function customerOrder(order) {
-  const { guestAccessTokenHash, _writeVersion, ...view } = order;
-  return view;
+  const { guestAccessTokenHash, _writeVersion, items, ...view } = order;
+  return { ...view, items: publicOrderItems(items) };
 }
 
 export function customerPackage(subOrder) {
   const { _writeVersion, commissionRatePercent, commissionAmountLkr, netSellerEarningsLkr,
-    settlementId, inventoryReleasedAt, inventoryReservedAt, paymentReceipt, sellerRecovery, refund, returnInspection, ...view } = subOrder;
-  return { ...view, ...(refund ? { refund: { amountLkr: refund.amountLkr, confirmedAt: refund.confirmedAt } } : {}) };
+    settlementId, inventoryReleasedAt, inventoryReservedAt, paymentReceipt, sellerRecovery, refund, returnInspection,
+    sellerDistrict: _sellerDistrict, shippingDetails, items, ...view } = subOrder;
+  const { originDistrict: _originDistrict, ...publicShipping } = shippingDetails || {};
+  return {
+    ...view,
+    items: publicOrderItems(items),
+    ...(shippingDetails ? { shippingDetails: publicShipping } : {}),
+    ...(refund ? { refund: { amountLkr: refund.amountLkr, confirmedAt: refund.confirmedAt } } : {})
+  };
 }
 
 function guestToken(key) {

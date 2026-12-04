@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Star, Heart, ShoppingCart, MapPin, Check } from 'lucide-react';
+import { Star, Heart, ShoppingCart, Check } from 'lucide-react';
 import { formatLkr } from '../utils/api.js';
 import { useMarketplace } from '../context/MarketplaceContext.jsx';
 import { imageUrl, imageSrcSet } from '../utils/images.js';
@@ -60,7 +60,7 @@ export default function ProductCard({ product, compact = false, priority = false
 
         {/* Product Info */}
         <div className="p-2.5 sm:p-3">
-          {/* Seller & Origin District */}
+          {/* Seller */}
           <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500 mb-1">
             <Link
               to={`/store/${product.sellerSlug || product.sellerId}`}
@@ -68,10 +68,6 @@ export default function ProductCard({ product, compact = false, priority = false
             >
               {product.sellerName}
             </Link>
-            <span className="inline-flex items-center gap-0.5 text-slate-600 font-medium shrink-0">
-              <MapPin className="w-3 h-3 text-slate-400" />
-              {product.sellerDistrict}
-            </span>
           </div>
 
           {/* Title */}

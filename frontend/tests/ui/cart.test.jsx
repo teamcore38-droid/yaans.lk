@@ -74,6 +74,8 @@ test('pending quote shows saved items; retry restores authoritative prices witho
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getAllByText('Rs. 2,750')).toHaveLength(2);
   expect(screen.getByRole('button', { name: /Proceed to Checkout/ })).toBeEnabled();
+  expect(screen.queryByText(/Ships from/i)).not.toBeInTheDocument();
+  expect(within(screen.getByRole('link', { name: 'Spice Store' }).parentElement).queryByText(/Kandy/)).not.toBeInTheDocument();
   expectBadge(2);
   expect(quoteCalls()).toHaveLength(2);
   const payload = JSON.parse(quoteCalls()[1][1].body);

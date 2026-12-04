@@ -239,7 +239,7 @@ export default function CheckoutPage() {
                     <Package className="w-4 h-4 text-slate-700" />
                     <span>Package #{sub.subOrderNumber}</span>
                     <span className="text-slate-400">•</span>
-                    <span>Seller: {sub.sellerName} ({sub.sellerDistrict})</span>
+                    <span>Seller: {sub.sellerName}</span>
                   </div>
                   <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                     COD Due on Delivery: {formatLkr(sub.grossTotalLkr)}
@@ -568,7 +568,6 @@ export default function CheckoutPage() {
                     <Store className="w-3.5 h-3.5 text-slate-600" />
                     Shipment {i + 1}: {grp.sellerName}
                   </span>
-                  <span className="text-slate-500 font-medium">From {grp.sellerDistrict}</span>
                 </div>
                 {grp.returnPolicies && <p>{grp.returnPolicies.every(rule=>rule.enabled)?`${Math.min(...grp.returnPolicies.map(rule=>rule.days))}-day returns for this package from delivery`:'Standard whole-package returns are unavailable because an item is excluded. Contact support for individual-item assistance.'}</p>}
                 {grp.items.map((it) => (

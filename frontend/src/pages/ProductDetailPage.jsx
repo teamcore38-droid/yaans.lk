@@ -373,10 +373,6 @@ export default function ProductDetailPage() {
               {shippingEstimate && (
                 <div className="pt-2 border-t border-slate-100 space-y-1 text-slate-600">
                   <div className="flex items-center justify-between">
-                    <span>Ships from:</span>
-                    <strong className="text-slate-900">{shippingEstimate.originDistrict}</strong>
-                  </div>
-                  <div className="flex items-center justify-between">
                     <span>Courier Fee:</span>
                     <strong className="text-slate-900">
                       {shippingEstimate.isFreeShipping
@@ -483,9 +479,6 @@ export default function ProductDetailPage() {
                   >
                     {seller.storeName}
                   </Link>
-                  <div className="text-xs text-slate-500 flex items-center gap-1">
-                    <MapPin className="w-3 h-3" /> {seller.city}, {seller.district}
-                  </div>
                 </div>
               </div>
               <p className="text-xs text-slate-600 line-clamp-2">{seller.description}</p>

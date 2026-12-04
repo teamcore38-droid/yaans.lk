@@ -8,7 +8,6 @@ import {
   Truck,
   CheckCircle2,
   Clock,
-  MapPin,
   Store,
   AlertCircle
 } from 'lucide-react';
@@ -179,7 +178,7 @@ export default function TrackOrderPage() {
                     </span>
                     <span className="text-xs font-bold text-slate-800 flex items-center gap-1">
                       <Store className="w-3.5 h-3.5 text-slate-600" />
-                      {sub.sellerName} (Ships from {sub.sellerDistrict})
+                      {sub.sellerName}
                     </span>
                   </div>
 

@@ -8,7 +8,6 @@ import {
   Sparkles,
   Tag,
   Store,
-  MapPin,
   Star,
   ShieldCheck
 } from 'lucide-react';
@@ -450,10 +449,6 @@ export default function HomePage() {
                     <span className="text-xs font-bold text-slate-900 truncate">
                       {seller.storeName}
                     </span>
-                  </div>
-                  <div className="text-[11px] text-slate-600 mt-0.5 flex items-center gap-1">
-                    <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="truncate">{seller.city}</span>
                   </div>
                   <div className="mt-1.5 flex items-center justify-between">
                     <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">

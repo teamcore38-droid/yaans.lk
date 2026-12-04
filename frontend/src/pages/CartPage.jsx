@@ -5,7 +5,6 @@ import {
   Trash2,
   ShoppingBag,
   Store,
-  MapPin,
   Truck,
   ArrowRight,
   Banknote
@@ -191,9 +190,6 @@ export default function CartPage() {
                     >
                       {group.sellerName}
                     </Link>
-                    <span className="text-xs text-slate-500 flex items-center gap-0.5">
-                      (<MapPin className="w-3 h-3" /> Ships from {group.sellerDistrict})
-                    </span>
                   </div>
 
                   <div className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">

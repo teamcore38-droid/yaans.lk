@@ -19,7 +19,7 @@ export function normalizeSavedCart(value) {
       lines.set(key, {
         productId: item.productId, variantLabel, quantity,
         title: text('title', 'Saved product'), slug: text('slug'), image: text('image'),
-        sellerId: text('sellerId'), sellerName: text('sellerName'), sellerDistrict: text('sellerDistrict'),
+        sellerId: text('sellerId'), sellerName: text('sellerName'),
         isHomemade: item.isHomemade === true,
         unitPriceLkr: Number.isFinite(item.unitPriceLkr) && item.unitPriceLkr > 0 ? item.unitPriceLkr : null
       });

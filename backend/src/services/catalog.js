@@ -5,12 +5,12 @@ import { calculateSellerDeliveryFee } from '../config/sriLankaDistricts.js';
 
 const readOptions = { maxTimeMS: 3000 };
 const projection = { _writeVersion: 0 };
-const clean = (doc) => { if (!doc) return null; const { _writeVersion, _catalogDate, ...value } = doc; return { ...value, _id: String(doc._id) }; };
+const clean = (doc) => { if (!doc) return null; const { _writeVersion, _catalogDate, sellerDistrict, ...value } = doc; return { ...value, _id: String(doc._id) }; };
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const deals = { $or: [{ isDeal: true }, { $expr: { $gt: ['$compareAtPriceLkr', '$priceLkr'] } }] };
 const dateSort = { $set: { _catalogDate: { $convert: { input: '$createdAt', to: 'date', onError: new Date(0), onNull: new Date(0) } } } };
 const settingsProjection = { key: 1, districts: 1, codEnabledGlobally: 1, codMaxOrderLimitLkr: 1, globalFreeShippingMinLkr: 1, shippingMode: 1, flatShippingRateLkr: 1, banners: 1, businessSettings: 1, businessVersion: 1, businessEffectiveAt: 1, defaultCommissionPercent: 1, homemadeCommissionPercent: 1 };
-const sellerFields = ['_id', 'storeName', 'slug', 'sellerType', 'isHomemadeVendor', 'description', 'logoUrl', 'bannerUrl', 'district', 'city', 'rating', 'reviewCount', 'totalSalesCount', 'shippingPolicy', 'isVacationMode', 'vacationNotice', 'createdAt'];
+const sellerFields = ['_id', 'storeName', 'slug', 'sellerType', 'isHomemadeVendor', 'description', 'logoUrl', 'bannerUrl', 'rating', 'reviewCount', 'totalSalesCount', 'shippingPolicy', 'isVacationMode', 'vacationNotice', 'createdAt'];
 const sellerProjection = Object.fromEntries(sellerFields.map((field) => [field, 1]));
 const publicReview = doc => {
   const value=clean(doc);
@@ -73,7 +73,7 @@ export async function catalogHome() {
   ...Object.fromEntries(['homemadeProducts', 'dealProducts', 'featuredProducts', 'recommendedProducts'].map((key) => [key, (groups?.[key] || []).map(clean)])),
   verifiedSellers: sellers.slice(0,home.sellers.limit).map((seller) => {
     const view = sellerView(seller);
-    return Object.fromEntries(['_id', 'storeName', 'slug', 'sellerType', 'isHomemadeVendor', 'district', 'city', 'logoUrl', 'rating', 'reviewCount'].map((field) => [field, view[field]]));
+    return Object.fromEntries(['_id', 'storeName', 'slug', 'sellerType', 'isHomemadeVendor', 'logoUrl', 'rating', 'reviewCount'].map((field) => [field, view[field]]));
   }), districts: config.districts, codEnabledGlobally: config.codEnabledGlobally, shippingMode: config.shippingMode || 'custom', flatShippingRateLkr: config.flatShippingRateLkr ?? 350 };
 }
 
@@ -115,14 +115,12 @@ export async function catalogProducts(query = {}, restrictedSellerId) {
   const ids = restrictedSellerId ? [restrictedSellerId] : await approvedSellerIds();
   const filters = [{ approvalStatus: 'approved', sellerId: { $in: ids } }];
   const q = text(query, 'q').toLowerCase().trim();
-  if (q) filters.push({ $or: ['title', 'description', 'sellerName', 'sellerDistrict', 'tags'].map((field) => ({ [field]: { $regex: escaped(q), $options: 'i' } })) });
+  if (q) filters.push({ $or: ['title', 'description', 'sellerName', 'tags'].map((field) => ({ [field]: { $regex: escaped(q), $options: 'i' } })) });
   for (const [key, field] of [['category', 'categorySlug'], ['subCategory', 'subCategorySlug']]) {
     const value = text(query, key); if (value) filters.push({ [field]: value });
   }
   const seller = text(query, 'sellerId');
   if (seller) filters.push({ $or: [{ sellerId: seller }, { sellerSlug: seller }] });
-  const district = text(query, 'district', '', 80);
-  if (district) filters.push({ sellerDistrict: { $regex: `^${escaped(district)}$`, $options: 'i' } });
   if (text(query, 'homemade') === 'true') filters.push({ isHomemade: true });
   if (text(query, 'deals') === 'true') filters.push(deals);
   if (text(query, 'inStock') === 'true') filters.push({ stock: { $gt: 0 } });
@@ -148,7 +146,7 @@ export async function catalogProduct(idOrSlug, query = {}) {
   const page = catalogPagination({ page: query.reviewPage, limit: query.reviewLimit }, 20, 50);
   const reviewFilter = { productId: product._id };
   const [seller, config, ids, reviewResult] = await Promise.all([
-    MODEL_MAP.sellers.collection.findOne({ status: 'approved', ...idFilter(String(product.sellerId)) }, { ...readOptions, projection: sellerProjection }),
+    MODEL_MAP.sellers.collection.findOne({ status: 'approved', ...idFilter(String(product.sellerId)) }, { ...readOptions, projection: { ...sellerProjection, district: 1 } }),
     catalogSettings(), approvedSellerIds(),
     MODEL_MAP.reviews.collection.aggregate([{ $match: reviewFilter }, { $facet: {
       rows: [dateSort, { $sort: { _catalogDate: -1, _id: 1 } }, { $skip: page.skip }, { $limit: page.limit }, { $project: { ...projection, _catalogDate: 0 } }],
@@ -161,11 +159,11 @@ export async function catalogProduct(idOrSlug, query = {}) {
     $or: [{ categorySlug: product.categorySlug }, { sellerId: product.sellerId }]
   }, { ...readOptions, projection }).limit(6).toArray();
   const reviews = reviewResult[0] || { rows: [], count: [] };
+  const { originDistrict: _originDistrict, ...shippingEstimate } = calculateSellerDeliveryFee({ sellerDistrict: seller.district, destinationDistrict: text(query, 'destinationDistrict', 'Colombo', 80),
+    sellerSubtotalLkr: product.priceLkr, totalItemCount: 1, sellerShippingPolicy: seller.shippingPolicy || {}, districtConfigs: config.districts,
+    globalFreeShippingMinLkr: config.globalFreeShippingMinLkr, shippingMode: config.shippingMode || 'custom', flatShippingRateLkr: config.flatShippingRateLkr ?? 350, deliveryRules: config.businessSettings.delivery });
   return { returnPolicy: returnPolicy(config.businessSettings, product), codAvailable: config.codEnabledGlobally !== false && product.codEligible !== false && !seller.isVacationMode && product.priceLkr <= (config.codMaxOrderLimitLkr ?? 75000) && config.districts.find(d => d.name === text(query, 'destinationDistrict', 'Colombo', 80))?.codAvailable !== false, product, seller: sellerView(seller), reviews: reviews.rows.map(publicReview), relatedProducts: relatedProducts.map(clean),
-    reviewPagination: paginationView(page, reviews.count[0]?.total || 0),
-    shippingEstimate: calculateSellerDeliveryFee({ sellerDistrict: seller.district, destinationDistrict: text(query, 'destinationDistrict', 'Colombo', 80),
-      sellerSubtotalLkr: product.priceLkr, totalItemCount: 1, sellerShippingPolicy: seller.shippingPolicy || {}, districtConfigs: config.districts,
-      globalFreeShippingMinLkr: config.globalFreeShippingMinLkr, shippingMode: config.shippingMode || 'custom', flatShippingRateLkr: config.flatShippingRateLkr ?? 350, deliveryRules: config.businessSettings.delivery }) };
+    reviewPagination: paginationView(page, reviews.count[0]?.total || 0), shippingEstimate };
 }
 
 export async function catalogSeller(slugOrId, query = {}) {

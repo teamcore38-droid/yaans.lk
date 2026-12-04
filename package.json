@@ -37,7 +37,7 @@
     "google-auth-library": "^11.3.4",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.9.5",
+    "mongoose": "^8.24.12",
     "multer": "2.5.0",
     "otpauth": "9.6.0",
     "pdfkit": "^0.20.2",
@@ -47,5 +47,8 @@
   "devDependencies": {
     "@playwright/test": "^1.65.0",
     "mongodb-memory-server-core": "^11.3.0"
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.2"
   }
 }

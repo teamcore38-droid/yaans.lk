@@ -301,7 +301,6 @@ export function MarketplaceProvider({ children }) {
           quantity,
           sellerId: product.sellerId,
           sellerName: product.sellerName,
-          sellerDistrict: product.sellerDistrict,
           isHomemade: product.isHomemade
         }
       ]);

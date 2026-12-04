@@ -94,3 +94,17 @@ export function buildMultiSellerCartBreakdown(items, destinationDistrict, store)
     totalDeliveryFeeLkr, grandTotalLkr, codAvailable: codAvailable && grandTotalLkr <= codMaxOrderLimitLkr,
     codMaxOrderLimitLkr, policySnapshot: { version: store.platformConfig.businessVersion || 0, effectiveAt: store.platformConfig.businessEffectiveAt || null, cancelStatuses: settings.returns.cancelStatuses, cancelReasons: settings.returns.cancelReasons, returnReasons: settings.returns.returnReasons, refundMinDays: settings.returns.refundMinDays, refundMaxDays: settings.returns.refundMaxDays, taxMessage: settings.pricing.taxMessage } };
 }
+
+export function publicCartBreakdown(breakdown) {
+  return {
+    ...breakdown,
+    sellerGroups: (breakdown.sellerGroups || []).map(({ sellerDistrict: _sellerDistrict, shippingDetails, items, ...group }) => {
+      const { originDistrict: _originDistrict, ...publicShipping } = shippingDetails || {};
+      return {
+        ...group,
+        items: (items || []).map(({ sellerDistrict: _itemSellerDistrict, ...item }) => item),
+        shippingDetails: shippingDetails ? publicShipping : shippingDetails
+      };
+    })
+  };
+}

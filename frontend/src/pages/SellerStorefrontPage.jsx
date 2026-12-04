@@ -1,7 +1,7 @@
 import { useBusinessSettings } from '../hooks/useBusinessSettings.js';
 import React from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
-import { Store, MapPin, Star, Truck, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Store, Star, Truck, Sparkles, CheckCircle2 } from 'lucide-react';
 import { formatLkr } from '../utils/api.js';
 import ProductCard from '../components/ProductCard.jsx';
 import { useCatalogResource } from '../hooks/useCatalogResource.js';
@@ -75,11 +75,6 @@ export default function SellerStorefrontPage() {
                 </span>
               </div>
               <div className="text-xs text-slate-600 flex flex-wrap items-center gap-3 mt-1">
-                <span className="flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                  Ships from {seller.city}, {seller.district} District
-                </span>
-                <span>•</span>
                 <span className="flex items-center gap-1 font-bold text-slate-900">
                   <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                   {seller.rating} ({seller.reviewCount} reviews)

@@ -115,13 +115,13 @@ export function calculateSellerDeliveryFee({
 
   if (originConfig.name === destConfig.name) {
     baseFee = destConfig.intraDistrictFee;
-    rateTier = `Same-District (${destConfig.name})`;
+    rateTier = 'Standard Courier';
   } else if (originConfig.province === destConfig.province || originConfig.province === 'Western') {
     baseFee = destConfig.standardFee;
-    rateTier = `${originConfig.name} to ${destConfig.name} Standard`;
+    rateTier = 'Standard Courier';
   } else {
     baseFee = destConfig.outstationFee;
-    rateTier = `${originConfig.name} to ${destConfig.name} Inter-Province`;
+    rateTier = 'Inter-Province Courier';
   }
 
   // Optional seller flat rate override if lower/configured

@@ -77,3 +77,9 @@ test('mobile titles clamp to two lines without a reserved minimum height', () =>
   expect(title).toHaveClass('sm:min-h-[2.5rem]');
   expect(title).not.toHaveClass('min-h-[2.5rem]');
 });
+
+test('seller location is not displayed on product cards', () => {
+  render(<MemoryRouter><ProductCard product={{ ...product, sellerDistrict: 'Kandy' }} /></MemoryRouter>);
+  expect(screen.getByText('Test Pantry')).toBeInTheDocument();
+  expect(screen.queryByText('Kandy')).not.toBeInTheDocument();
+});

@@ -24,12 +24,12 @@ test('populated catalog reads stay bounded and preserve visibility, filters and 
     const all = await app.mongo.collection('products').find({}).toArray();
     const expected = all.filter((product) => product.approvalStatus === 'approved' && approved.has(product.sellerId) &&
       product.title.toLowerCase().includes('spice') && product.categorySlug === 'homemade-pantry' &&
-      product.sellerDistrict.toLowerCase() === 'colombo' && product.stock > 0 && product.priceLkr >= 200 && product.priceLkr <= 3000)
+      product.stock > 0 && product.priceLkr >= 200 && product.priceLkr <= 3000)
       .sort((a, b) => b.priceLkr - a.priceLkr || String(b._id).localeCompare(String(a._id)));
     const result = await request('/products?q=spice&category=homemade-pantry&district=cOlOmBo&inStock=true&minPrice=200&maxPrice=3000&sort=price_desc&page=2&limit=7');
     assert.equal(result.status, 200); assert.equal(result.data.pagination.total, expected.length);
     assert.deepEqual(result.data.products.map((product) => product._id), expected.slice(7, 14).map((product) => String(product._id)));
-    assert.ok(result.data.products.every((product) => product._writeVersion === undefined));
+    assert.ok(result.data.products.every((product) => product._writeVersion === undefined && product.sellerDistrict === undefined));
   });
 
   await t.test('a catalog page transfers only its selected products from MongoDB and uses an ordered index', async () => {
@@ -52,7 +52,10 @@ test('populated catalog reads stay bounded and preserve visibility, filters and 
     assert.ok(returned.products <= 1, 'The home aggregation must not transfer the complete catalog.');
     for (const key of ['homemadeProducts', 'dealProducts', 'featuredProducts']) assert.ok(result.data[key].length <= 8);
     assert.ok(result.data.recommendedProducts.length <= 10);
-    assert.ok(result.data.verifiedSellers.every((seller) => seller.bankDetails === undefined && seller.contactEmail === undefined));
+    assert.ok(result.data.verifiedSellers.every((seller) => seller.bankDetails === undefined && seller.contactEmail === undefined && seller.district === undefined && seller.city === undefined));
+    for (const key of ['homemadeProducts', 'dealProducts', 'featuredProducts', 'recommendedProducts']) {
+      assert.ok(result.data[key].every((product) => product.sellerDistrict === undefined));
+    }
   });
 
   await t.test('recommendation pages continue the home order without duplicates or hidden products', async () => {
@@ -114,9 +117,16 @@ test('populated catalog reads stay bounded and preserve visibility, filters and 
     await app.mongo.collection('products').insertOne({ ...original, _id: id, slug: 'native-id-product', sellerId: String(sellerId), sellerSlug: 'native-id-store' });
     const result = await request('/products/' + id);
     assert.equal(result.status, 200); assert.equal(result.data.product._id, String(id));
+    assert.equal(result.data.product.sellerDistrict, undefined);
     assert.equal(result.data.seller._id, String(sellerId));
-    assert.ok(result.data.relatedProducts.every((product) => product._id !== String(id)));
-    assert.equal((await request('/sellers/native-id-store')).data.products[0]._id, String(id));
+    assert.equal(result.data.seller.district, undefined);
+    assert.equal(result.data.seller.city, undefined);
+    assert.equal(result.data.shippingEstimate.originDistrict, undefined);
+    assert.ok(result.data.relatedProducts.every((product) => product._id !== String(id) && product.sellerDistrict === undefined));
+    const storefront = await request('/sellers/native-id-store');
+    assert.equal(storefront.data.seller.district, undefined);
+    assert.equal(storefront.data.seller.city, undefined);
+    assert.equal(storefront.data.products[0]._id, String(id));
     await app.mongo.collection('sellers').updateOne({ _id: sellerId }, { $set: { status: 'suspended' } });
     assert.equal((await request('/products/' + id)).status, 404);
     assert.equal((await request('/products?sellerId=native-id-store')).data.pagination.total, 0);

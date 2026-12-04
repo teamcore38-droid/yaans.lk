@@ -62,3 +62,11 @@ test('free shipping and flat-rate mode preserve disabled district COD', () => {
     assert.equal(quote({ ...options, districtConfigs }).codAvailable, false);
   }
 });
+
+test('public shipping rate tier never reveals seller district names', () => {
+  for (const [origin, destination] of [['Colombo', 'Colombo'], ['Colombo', 'Kandy'], ['Kandy', 'Colombo'], ['Jaffna', 'Galle']]) {
+    const result = quote({ sellerDistrict: origin, destinationDistrict: destination });
+    assert.ok(!result.rateTier.includes(origin), `rateTier "${result.rateTier}" should not include origin "${origin}"`);
+    assert.ok(!result.rateTier.includes('Same-District'), `rateTier "${result.rateTier}" should not imply same-district origin`);
+  }
+});

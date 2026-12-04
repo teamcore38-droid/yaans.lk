@@ -2,7 +2,7 @@ import { scheduleOrderEmails } from '../services/orderEmails.js';
 import { createRouter } from '../config/router.js';
 import { getStore, idFilter } from '../config/db.js';
 import { authenticate, optionalAuthenticate } from '../middleware/auth.js';
-import { normalizeCartItems, buildMultiSellerCartBreakdown } from '../services/cart.js';
+import { normalizeCartItems, buildMultiSellerCartBreakdown, publicCartBreakdown } from '../services/cart.js';
 import { loadCartStore, checkout, checkoutResult, customerAction, assertOrderAccess, customerOrder, customerPackage } from '../services/orders.js';
 import { httpError } from '../config/errors.js';
 import { sharedRateLimit, quoteLimit } from '../middleware/sharedRateLimit.js';
@@ -14,7 +14,7 @@ router.use((_req, res, next) => { res.set('Cache-Control', 'private, no-store');
 router.post('/quote', quoteLimit, async (req, res) => {
   const items = normalizeCartItems(req.body.items || []);
   const store = await loadCartStore(items);
-  return res.json(buildMultiSellerCartBreakdown(items, req.body.destinationDistrict || 'Colombo', store));
+  return res.json(publicCartBreakdown(buildMultiSellerCartBreakdown(items, req.body.destinationDistrict || 'Colombo', store)));
 });
 
 router.post('/checkout', sharedRateLimit('checkout', 30, 5 * 60000), optionalAuthenticate, async (req, res) => {

@@ -25,8 +25,6 @@ const CATEGORIES_LIST = [
   { slug: 'fitness-daily-deals', label: 'Fitness & Everyday Gear' }
 ];
 
-const SELLER_ORIGIN_DISTRICTS = ['All Districts', 'Colombo', 'Kandy', 'Galle', 'Gampaha', 'Jaffna'];
-
 export default function ProductsPage() {
   const business = useBusinessSettings();
   const { categories = [] } = useMarketplace();
@@ -54,7 +52,6 @@ export default function ProductsPage() {
   const subCategory = searchParams.get('subCategory') || '';
   const homemade = searchParams.get('homemade') || '';
   const deals = searchParams.get('deals') || '';
-  const district = searchParams.get('district') || '';
   const maxPrice = searchParams.get('maxPrice') || '';
   const sort = searchParams.get('sort') || 'popular';
 
@@ -236,32 +233,6 @@ export default function ProductsPage() {
               {p.label}
             </button>
           ))}
-        </div>
-      </div>
-
-      {/* Seller District Origin */}
-      <div className="border-t border-slate-200 pt-4">
-        <h3 className="font-bold text-slate-900 uppercase tracking-wider mb-2">
-          Ships From Seller District
-        </h3>
-        <div className="space-y-1">
-          {SELLER_ORIGIN_DISTRICTS.map((dist) => {
-            const val = dist === 'All Districts' ? '' : dist;
-            return (
-              <button
-                key={dist}
-                type="button"
-                onClick={() => updateFilter('district', val)}
-                className={`w-full text-left px-2.5 py-1.5 rounded-lg font-medium ${
-                  district === val
-                    ? 'bg-slate-200 text-slate-950 font-bold'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {dist}
-              </button>
-            );
-          })}
         </div>
       </div>
 

@@ -22,7 +22,7 @@
     "google-auth-library": "^11.3.4",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.24.12",
+    "mongoose": "^9.14.1",
     "multer": "2.5.0",
     "otpauth": "9.6.0",
     "pdfkit": "^0.20.2",

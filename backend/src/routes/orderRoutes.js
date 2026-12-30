@@ -24,7 +24,7 @@ router.post('/checkout', sharedRateLimit('checkout', 30, 5 * 60000), optionalAut
     scheduleOrderEmails();
     return res.status(result.replayed ? 200 : 201).json(result);
   } catch (error) {
-    await recordOperationalEvent(error.status && error.status < 500 ? 'checkout_rejected' : 'checkout_failure');
+    await recordOperationalEvent(error.code === 'CHECKOUT_LOCKED' || (error.status && error.status < 500) ? 'checkout_rejected' : 'checkout_failure');
     throw error;
   }
 });

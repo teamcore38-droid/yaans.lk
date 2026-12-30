@@ -4,22 +4,23 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, test, vi } from 'vitest';
 import CheckoutPage from '../../src/pages/CheckoutPage.jsx';
-import { useMarketplace } from '../../src/context/MarketplaceContext.jsx';
+import { useMarketplace, useBusinessConfiguration } from '../../src/context/MarketplaceContext.jsx';
 import * as api from '../../src/utils/api.js';
 import { prepareCustomerAuth, readCheckoutDraft, saveCheckoutDraft } from '../../src/utils/checkoutDraft.js';
 import { checkoutKey, clearCheckoutKey } from '../../src/utils/orderAccess.js';
 
 vi.mock('../../src/context/MarketplaceContext.jsx', async (importOriginal) => ({
-  ...await importOriginal(), useMarketplace: vi.fn()
+  ...await importOriginal(), useMarketplace: vi.fn(), useBusinessConfiguration: vi.fn()
 }));
 
 let marketplace;
 beforeEach(() => {
   sessionStorage.clear();
+  useBusinessConfiguration.mockReturnValue({ businessSettings: { checkout: { locked: false } } });
   marketplace = {
     user: null, cartItems: [{ productId: 'spice', variantLabel: '100 g', quantity: 2 }],
     cartQuote: { codAvailable: true, sellerGroups: [], grandTotalLkr: 2420 },
-    selectedDistrict: 'Colombo', setSelectedDistrict: vi.fn(), clearCart: vi.fn(), showToast: vi.fn()
+    selectedDistrict: 'Colombo', setSelectedDistrict: vi.fn(), clearCart: vi.fn(), showToast: vi.fn(), refreshCategories: vi.fn()
   };
   useMarketplace.mockReturnValue(marketplace);
 });
@@ -225,4 +226,53 @@ test('payment method options apply themed card classes and concise mobile copy',
 
   expect(screen.getByText(/Pay cash in Sri Lankan Rupees directly to the delivery rider/)).toHaveClass('hidden', 'sm:inline');
   expect(screen.getByText(/Visa, MasterCard, and LankaQR instant online payments are pre-architected/)).toHaveClass('hidden', 'sm:inline');
+});
+
+test('checkout defaults to locked with blurred grayscale content, coming-soon lock dialog, and blocked submission', () => {
+  useBusinessConfiguration.mockReturnValue({});
+  const request = vi.spyOn(api, 'apiRequest');
+  const { container } = checkout();
+  const dialog = screen.getByRole('dialog', { name: 'Checkout Temporarily Locked' });
+  expect(dialog).toBeVisible();
+  expect(dialog).toHaveAttribute('aria-modal', 'true');
+  expect(dialog).toHaveTextContent('Coming Soon');
+  expect(dialog).toHaveTextContent(/Product purchasing is temporarily paused/i);
+  expect(screen.getByRole('link', { name: 'Continue Browsing' })).toHaveAttribute('href', '/products');
+  expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/');
+
+  const blurred = container.querySelector('[aria-hidden="true"].grayscale');
+  expect(blurred).not.toBeNull();
+  expect(blurred).toHaveClass('blur-[3px]', 'grayscale', 'pointer-events-none');
+  expect(blurred.inert).toBe(true);
+  expect(container.querySelector('fieldset')).toBeDisabled();
+  expect(container.querySelector('button[type="submit"]')).toBeDisabled();
+
+  fireEvent.submit(container.querySelector('form'));
+  expect(request).not.toHaveBeenCalled();
+  expect(marketplace.clearCart).not.toHaveBeenCalled();
+});
+
+test('locked checkout also displays the lock dialog for direct buy-now links and empty carts', () => {
+  useBusinessConfiguration.mockReturnValue({});
+  const request = vi.spyOn(api, 'apiRequest').mockResolvedValue({ codAvailable: true, sellerGroups: [], grandTotalLkr: 2000 });
+  const direct = checkout('/checkout?buyNow=spice&variant=250+g&quantity=2');
+  expect(screen.getByRole('dialog', { name: 'Checkout Temporarily Locked' })).toBeVisible();
+  fireEvent.submit(direct.container.querySelector('form'));
+  expect(request.mock.calls.some(([endpoint]) => endpoint === '/orders/checkout')).toBe(false);
+  direct.unmount();
+
+  marketplace.cartItems = [];
+  checkout();
+  expect(screen.getByRole('dialog', { name: 'Checkout Temporarily Locked' })).toBeVisible();
+});
+
+test('a stale unlocked checkout tab refreshes settings and preserves the cart when the server returns CHECKOUT_LOCKED', async () => {
+  const lockedError = Object.assign(new Error('Product purchasing is temporarily paused.'), { status: 503, code: 'CHECKOUT_LOCKED' });
+  vi.spyOn(api, 'apiRequest').mockRejectedValue(lockedError);
+  const { container } = checkout();
+  await fillAddress();
+  fireEvent.submit(container.querySelector('form'));
+  await waitFor(() => expect(marketplace.showToast).toHaveBeenCalledWith('Product purchasing is temporarily paused.', 'error'));
+  expect(marketplace.refreshCategories).toHaveBeenCalledWith(true);
+  expect(marketplace.clearCart).not.toHaveBeenCalled();
 });

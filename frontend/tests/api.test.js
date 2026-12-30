@@ -88,6 +88,17 @@ test('home response also supplies categories without a second request', async ()
   assert.equal(calls, 1);
 });
 
+test('home response preserves business settings in the categories cache', async () => {
+  let calls = 0;
+  const settings = { checkout: { locked: true, title: 'Locked', message: 'Paused' } };
+  globalThis.fetch = async () => { calls++; return response({ categories: [{ slug: 'home' }], businessSettings: settings, businessVersion: 3, businessEffectiveAt: null, codEnabledGlobally: true, commissionRates: { standard: 8, homemade: 5 } }); };
+  await apiRequest('/marketplace/home');
+  const cached = await apiRequest('/marketplace/categories');
+  assert.deepEqual(cached.businessSettings, settings);
+  assert.equal(cached.businessVersion, 3);
+  assert.equal(calls, 1);
+});
+
 test('never caches account/order responses or reads persisted bearer tokens', async () => {
   const tokens = [];
   globalThis.fetch = async (_url, options) => {

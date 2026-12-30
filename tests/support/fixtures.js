@@ -83,6 +83,8 @@ export function buildTestStore() {
     reviews: [], orders: [], subOrders: [], settlements: [],
     platformConfig: {
       ...seed.platformConfig,
+      // Synthetic order-lifecycle tests exercise real checkout; lock defaults are tested explicitly.
+      businessSettings: { checkout: { locked: false } },
       adminAuditLogs: [],
       banners: [{ id: 'bnr_test', title: 'Test Marketplace', active: true, displayOrder: 1,
         imageUrl: '/brand/yaans-logo-horizontal-dark.png', mobileImageUrl: '/brand/yaans-logo-horizontal-dark.png', ctaLink: '/products' }]

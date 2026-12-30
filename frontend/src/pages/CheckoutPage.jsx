@@ -10,7 +10,9 @@ import {
   Truck,
   Store,
   ShieldCheck,
-  Package
+  Package,
+  Lock,
+  Clock
 } from 'lucide-react';
 import { apiRequest, formatLkr } from '../utils/api.js';
 import { checkoutKey, clearCheckoutKey, rememberGuestAccess } from '../utils/orderAccess.js';
@@ -20,7 +22,8 @@ import { customerAuthPath } from '../../../shared/customerRedirect.js';
 import { readBuyNowSelection } from '../utils/buyNow.js';
 
 export default function CheckoutPage() {
-  const business=useBusinessSettings();
+  const business = useBusinessSettings();
+  const checkoutLocked = business.checkout.locked !== false;
   const {
     user,
     cartItems,
@@ -28,7 +31,8 @@ export default function CheckoutPage() {
     selectedDistrict,
     setSelectedDistrict,
     clearCart,
-    showToast
+    showToast,
+    refreshCategories
   } = useMarketplace();
   const navigate = useNavigate();
   const { search } = useLocation();
@@ -72,9 +76,17 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [placedResult, setPlacedResult] = useState(null);
   const submissionLock = useRef(false);
+  const lockedContentRef = useRef(null);
   const previousAccount = useRef(user?._id);
   const prefilledAccount = useRef(null);
   const [signInRequired, setSignInRequired] = useState(false);
+
+  const placedOrder = Boolean(placedResult);
+  useEffect(() => {
+    if (lockedContentRef.current) {
+      lockedContentRef.current.inert = checkoutLocked;
+    }
+  }, [checkoutLocked, checkoutItems.length, placedOrder]);
 
   useEffect(() => {
     if (draft && DEFAULT_SL_DISTRICTS.includes(draft.district)) setSelectedDistrict(draft.district);
@@ -82,13 +94,13 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     const save = () => {
-      if (!placedResult && !submissionLock.current) saveCheckoutDraft(checkoutItems, user, {
+      if (!checkoutLocked && !placedResult && !submissionLock.current) saveCheckoutDraft(checkoutItems, user, {
         recipientName, phone, customerEmail, addressLine1, addressLine2, city, postalCode, deliveryNotes, district: selectedDistrict
       });
     };
     window.addEventListener(beforeCustomerAuth, save);
     return () => window.removeEventListener(beforeCustomerAuth, save);
-  }, [checkoutItems, user, recipientName, phone, customerEmail, addressLine1, addressLine2, city, postalCode, deliveryNotes, selectedDistrict, placedResult]);
+  }, [checkoutLocked, checkoutItems, user, recipientName, phone, customerEmail, addressLine1, addressLine2, city, postalCode, deliveryNotes, selectedDistrict, placedResult]);
 
   // Pre-fill default saved address when user is signed in
   useEffect(() => {
@@ -127,7 +139,7 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    if (submissionLock.current) return;
+    if (checkoutLocked || submissionLock.current) return;
     if (buyNowItems && !directQuote) {
       showToast(directQuoteError || 'Checking this product. Please try again.', 'error');
       return;
@@ -181,6 +193,7 @@ export default function CheckoutPage() {
           showToast('Your earlier checkout was completed. Please review the confirmed order.');
         } catch (recoveryError) { showToast(recoveryError.message, 'error'); }
       } else {
+        if (err.code === 'CHECKOUT_LOCKED') refreshCategories?.(true);
         if (err.status === 401) setSignInRequired(true);
         // Keep the key after an ambiguous network/server failure, including reloads.
         showToast(err.message, 'error');
@@ -282,7 +295,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (checkoutItems.length === 0) {
+  if (checkoutItems.length === 0 && !checkoutLocked) {
     return (
       <div className="max-w-xl mx-auto px-4 py-12 text-center">
         <div className="bg-white p-8 rounded-xl border border-slate-200 space-y-3">
@@ -299,7 +312,13 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5">
+    <div className="relative">
+      <div
+        ref={lockedContentRef}
+        aria-hidden={checkoutLocked ? 'true' : undefined}
+        className={checkoutLocked ? 'pointer-events-none select-none filter blur-[3px] grayscale opacity-60 transition' : undefined}
+      >
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-5">
       <div className="mb-4">
         <h1 className="text-lg sm:text-2xl font-extrabold text-slate-900">
           Sri Lankan Marketplace Checkout
@@ -308,15 +327,15 @@ export default function CheckoutPage() {
         {(!user || signInRequired) && <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 text-sm space-y-2">
           <p role={signInRequired ? 'alert' : undefined}>{signInRequired ? 'Your session has expired. Sign in again to continue safely; your order has not been resubmitted.' : 'You can purchase as a guest, or sign in to use saved addresses and keep this order in your account.'}</p>
           <div className="flex flex-wrap items-center gap-4">
-            <Link to={customerAuthPath('login', `/checkout${search}`)} onClick={event => { if (submissionLock.current) event.preventDefault(); else prepareCustomerAuth(); }} className="font-bold text-sky-700 hover:underline">{signInRequired ? 'Sign in again' : 'Sign in to continue checkout'}</Link>
-            {!signInRequired && <a href="#delivery-details" className="font-semibold text-slate-700 hover:underline">Continue as guest</a>}
+            <Link to={customerAuthPath('login', `/checkout${search}`)} tabIndex={checkoutLocked ? -1 : undefined} onClick={event => { if (checkoutLocked || submissionLock.current) event.preventDefault(); else prepareCustomerAuth(); }} className="font-bold text-sky-700 hover:underline">{signInRequired ? 'Sign in again' : 'Sign in to continue checkout'}</Link>
+            {!signInRequired && <a href="#delivery-details" tabIndex={checkoutLocked ? -1 : undefined} className="font-semibold text-slate-700 hover:underline">Continue as guest</a>}
           </div>
         </div>}
       </div>
 
       <form onSubmit={handlePlaceOrder} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Sri Lankan Delivery Address & Payment Method (7 cols) */}
-        <div className="lg:col-span-7 space-y-5">
+        <fieldset disabled={checkoutLocked} className="lg:col-span-7 min-w-0 border-0 p-0 m-0 space-y-5">
           {/* Saved Addresses Selector if Logged In */}
           {user?.addresses?.length > 0 && (
             <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-2.5">
@@ -549,7 +568,7 @@ export default function CheckoutPage() {
               </div>
             </div>
           </div>
-        </div>
+        </fieldset>
 
         {/* Right: Multi-Seller Split Order Breakdown & Place Order Button (5 cols) */}
         <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4 sticky top-28">
@@ -622,11 +641,11 @@ export default function CheckoutPage() {
 
           {directQuoteError && <div role="alert" className="text-xs text-red-700">
             <p>{directQuoteError}</p>
-            <button type="button" onClick={() => setDirectQuoteVersion(version => version + 1)} className="font-bold underline">Retry product check</button>
+            <button type="button" disabled={checkoutLocked} onClick={() => setDirectQuoteVersion(version => version + 1)} className="font-bold underline">Retry product check</button>
           </div>}
           <button
             type="submit"
-            disabled={submitting || (buyNowItems && !directQuote)}
+            disabled={checkoutLocked || submitting || (buyNowItems && !directQuote)}
             className="w-full py-3.5 px-4 rounded-lg bg-amber-400 hover:bg-amber-500 disabled:bg-slate-300 text-slate-950 font-extrabold text-sm shadow-sm transition"
           >
             {submitting
@@ -636,16 +655,68 @@ export default function CheckoutPage() {
 
           <p className="text-[11px] text-slate-500 text-center leading-relaxed">
             By placing your order, you agree to Yaans.lk{' '}
-            <Link to="/terms" target="_blank" className="underline hover:text-slate-800 font-medium">
+            <Link to="/terms" target="_blank" tabIndex={checkoutLocked ? -1 : undefined} className="underline hover:text-slate-800 font-medium">
               Terms & Conditions
             </Link>
             {' '}and{' '}
-            <Link to="/privacy" target="_blank" className="underline hover:text-slate-800 font-medium">
+            <Link to="/privacy" target="_blank" tabIndex={checkoutLocked ? -1 : undefined} className="underline hover:text-slate-800 font-medium">
               Privacy Policy
             </Link>.
           </p>
         </div>
       </form>
+        </div>
+      </div>
+
+      {checkoutLocked && (
+        <div className="absolute inset-0 z-20 bg-slate-900/25 backdrop-blur-[2px] px-4 py-8 sm:py-14 flex justify-center items-start">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="checkout-locked-title"
+            aria-describedby="checkout-locked-message"
+            className="sticky top-24 sm:top-28 w-full max-w-md rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md p-6 sm:p-8 shadow-2xl text-center space-y-5"
+          >
+            <div className="mx-auto w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-700 text-amber-400 shadow-lg ring-4 ring-slate-100 flex items-center justify-center">
+              <Lock className="w-8 h-8 sm:w-10 sm:h-10" aria-hidden="true" strokeWidth={2.2} />
+            </div>
+
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-200 text-[11px] font-extrabold uppercase tracking-wider">
+                <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                Coming Soon
+              </span>
+              <h1
+                id="checkout-locked-title"
+                className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight"
+              >
+                {business.checkout.title}
+              </h1>
+              <p
+                id="checkout-locked-message"
+                className="text-xs sm:text-sm text-slate-600 leading-relaxed"
+              >
+                {business.checkout.message}
+              </p>
+            </div>
+
+            <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
+              <Link
+                to="/products"
+                className="px-5 py-2.5 rounded-lg bg-gradient-to-b from-[#D82432] to-[#A11620] hover:brightness-95 text-white font-bold text-xs sm:text-sm shadow-sm transition text-center"
+              >
+                Continue Browsing
+              </Link>
+              <Link
+                to="/"
+                className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs sm:text-sm transition text-center"
+              >
+                Back to Home
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

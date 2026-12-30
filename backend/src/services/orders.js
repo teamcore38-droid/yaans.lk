@@ -5,6 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import mongoose from 'mongoose';
 import { getStore, loadCollections, persistStore, withTransaction, idFilter, generateId, connectDatabase, MODEL_MAP } from '../config/db.js';
 import { httpError } from '../config/errors.js';
+import { businessSettings } from '../../../shared/businessSettings.js';
 import { normalizeCartItems, buildMultiSellerCartBreakdown, findVariant } from './cart.js';
 
 const hash = (value) => createHash('sha256').update(value).digest('hex');
@@ -139,6 +140,8 @@ export async function checkout(body, user, key) {
       const existing = await requests.findOne({ _id: requestId }, { session });
       if (existing) return replay(existing, session);
       const store = await loadCartStore(items, session);
+      const checkoutConfig = businessSettings(store.platformConfig).checkout;
+      if (checkoutConfig.locked) throw httpError(503, checkoutConfig.message, 'CHECKOUT_LOCKED');
       const breakdown = buildMultiSellerCartBreakdown(items, shippingAddress.district, store);
       if (!breakdown.codAvailable) throw httpError(400, 'Cash on Delivery is unavailable for this cart or district.');
       await loadCollections(store, { orders: empty, subOrders: empty });

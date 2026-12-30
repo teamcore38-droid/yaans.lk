@@ -134,7 +134,16 @@ export async function apiRequest(endpoint, options = {}) {
     if (publicKey && options.cache !== 'no-store' && generation === cacheGeneration) {
       cacheResponse(publicKey, data);
       if (publicKey === '/marketplace/home' && data.categories) {
-        cacheResponse('/marketplace/categories', { categories: data.categories });
+        cacheResponse('/marketplace/categories', {
+          categories: data.categories,
+          ...(data.businessSettings ? {
+            businessSettings: data.businessSettings,
+            businessVersion: data.businessVersion || 0,
+            businessEffectiveAt: data.businessEffectiveAt || null,
+            codEnabledGlobally: data.codEnabledGlobally,
+            commissionRates: data.commissionRates
+          } : {})
+        });
       }
     }
     if (method !== 'GET' && method !== 'HEAD' && endpoint !== '/orders/quote' && endpoint !== '/auth/login') {

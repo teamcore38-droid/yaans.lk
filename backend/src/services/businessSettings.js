@@ -68,6 +68,8 @@ export function validateBusinessSettings(input) {
   if(input.announcements.startAt&&input.announcements.endAt&&Date.parse(input.announcements.startAt)>=Date.parse(input.announcements.endAt))bad('Announcement end must follow start.');
   for(const list of [input.returns.cancelReasons,input.returns.returnReasons])if(list.some(reason=>!reason.trim()||reason.length>120)||new Set(list).size!==list.length)bad('Reasons must be nonempty and unique.');
   if (!input.returns.cancelReasons.length || !input.returns.returnReasons.length) bad('Order reason lists cannot be empty.');
+  if (!input.checkout.title.trim() || input.checkout.title.length > 120) bad('Checkout lock title must be between 1 and 120 characters.');
+  if (!input.checkout.message.trim() || input.checkout.message.length > 500) bad('Checkout lock message must be between 1 and 500 characters.');
   return structuredClone(input);
 }
 export { businessSettings };

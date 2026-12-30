@@ -598,7 +598,7 @@ test('seller fulfillment and admin payout are reflected in the settlement ledger
   await expect(page.getByRole('cell', { name: settlement.settlementReference, exact: true })).toBeVisible();
 });
 
-test('administrator QR scan, security and staff provisioning work on desktop and mobile',async({page,request})=>{
+test('administrator QR scan, security, checkout lock and staff provisioning work on desktop and mobile',async({page,context,request},testInfo)=>{
   await checkAdminOrderQr(page,request);
   await expect(page).toHaveURL(/\/admin$/);
   const tab=page.getByRole('button',{name:'Admin Account & Security',exact:true});
@@ -627,6 +627,81 @@ test('administrator QR scan, security and staff provisioning work on desktop and
   await expect(page.getByRole('status').filter({hasText:'Business settings published.'})).toBeVisible();
   await expect(page.getByRole('link',{name:announcement,exact:true})).toBeVisible();
   expect((await (await request.get('/api/marketplace/categories')).json()).businessSettings.announcements.text).toBe(announcement);
+
+  // Verify owner-controlled temporary checkout lock end-to-end without consuming extra admin login budget.
+  await page.getByText('Checkout', { exact: true }).click();
+  await page.getByLabel('checkout.locked', { exact: true }).check();
+  await expect(page.getByRole('region', { name: 'Business settings preview' })).toContainText('Checkout locked:');
+  await page.getByLabel('Business settings administrator password').fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible();
+  expect((await (await request.get('/api/marketplace/categories')).json()).businessSettings.checkout.locked).toBe(false);
+  await page.getByLabel('Business settings administrator password').fill(TEST_PASSWORD);
+  await page.getByRole('button', { name: 'Publish saved draft', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Business settings published.' })).toBeVisible();
+  expect((await (await request.get('/api/marketplace/categories')).json()).businessSettings.checkout.locked).toBe(true);
+  try {
+    const blocked = await request.post('/api/orders/checkout', {
+      headers: { 'Idempotency-Key': randomUUID() },
+      data: {
+        items: [{ productId: 'prd_test_spice', variantLabel: '100 g', quantity: 1 }],
+        shippingAddress, customerEmail: 'locked-e2e@test.invalid', paymentMethod: 'COD', codConfirmedByCustomer: true
+      }
+    });
+    expect(blocked.status()).toBe(503);
+    expect((await blocked.json()).code).toBe('CHECKOUT_LOCKED');
+
+    const guestContext = await context.browser().newContext({ viewport: page.viewportSize(), baseURL: new URL(page.url()).origin });
+    try {
+      await guestContext.addInitScript(() => {
+        localStorage.setItem('yaans_cookie_consent', JSON.stringify({ status: 'accepted' }));
+      });
+      await guestContext.route('**/*', (route) => {
+        const { hostname } = new URL(route.request().url());
+        return ['127.0.0.1', 'localhost'].includes(hostname) ? route.continue() : route.abort();
+      });
+      const guestPage = await guestContext.newPage();
+      guestPage.on('pageerror', (error) => browserErrors.push(error.message));
+      await guestPage.goto('/product/test-ceylon-spice');
+      await inlinePurchaseOptions(guestPage).getByRole('button', { name: 'Buy Now (Cash on Delivery)' }).click();
+      await expect(guestPage).toHaveURL(/\/checkout$/);
+
+      const dialog = guestPage.getByRole('dialog', { name: 'Checkout Temporarily Locked' });
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toBeInViewport({ ratio: 1 });
+      await expect(dialog).toContainText('Coming Soon');
+      await expect(dialog).toContainText(/Product purchasing is temporarily paused/i);
+
+      const backdrop = guestPage.locator('[aria-hidden="true"].grayscale');
+      await expect(backdrop).toHaveCount(1);
+      const styles = await backdrop.evaluate((el) => ({
+        filter: getComputedStyle(el).filter,
+        pointerEvents: getComputedStyle(el).pointerEvents,
+        inert: el.inert
+      }));
+      expect(styles.filter).toContain('blur');
+      expect(styles.filter).toContain('grayscale');
+      expect(styles.pointerEvents).toBe('none');
+      expect(styles.inert).toBe(true);
+      expect(await guestPage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+      await guestPage.screenshot({ path: testInfo.outputPath('checkout-locked.png') });
+      await dialog.getByRole('link', { name: 'Continue Browsing' }).click();
+      await expect(guestPage).toHaveURL(/\/products$/);
+    } finally {
+      await guestContext.close();
+    }
+  } finally {
+    await page.getByLabel('checkout.locked', { exact: true }).uncheck();
+    await page.getByLabel('Business settings administrator password').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible();
+    await page.getByLabel('Business settings administrator password').fill(TEST_PASSWORD);
+    await page.getByRole('button', { name: 'Publish saved draft', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Business settings published.' })).toBeVisible();
+    expect((await (await request.get('/api/marketplace/categories')).json()).businessSettings.checkout.locked).toBe(false);
+  }
+
   await page.getByRole('button', { name: 'Staff Accounts', exact: true }).click();
   const email = `operator-${randomUUID()}@test.invalid`;
   const temporary = 'Temporary-staff-passphrase!123', permanent = 'Personal-staff-passphrase!456';

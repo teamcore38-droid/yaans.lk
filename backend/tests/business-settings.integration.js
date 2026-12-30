@@ -45,7 +45,7 @@ test('business publishing, safety boundaries and order policy snapshots', {timeo
     assert.equal((await req('/marketplace/home')).data.dealProducts.length,1);
   });
   await t.test('orders retain their original return policy across later publication; late returns are rejected without touching finance',async()=>{
-    const admin=await login(accounts.admin,true);const settings=fresh();settings.returns.days=14;settings.returns.refundMaxDays=8;await publish(admin,settings);
+    const admin=await login(accounts.admin,true);const settings=fresh();settings.checkout.locked=false;settings.returns.days=14;settings.returns.refundMaxDays=8;await publish(admin,settings);
     const placed=await place();assert.equal(placed.order.policySnapshot.version,1);assert.equal(placed.subOrders[0].returnPolicy.days,14);
     settings.returns.enabled=false;settings.returns.days=1;await publish(admin,settings);
     const sub=placed.subOrders[0];await app.mongo.collection('suborders').updateOne({_id:sub._id},{$set:{fulfillmentStatus:'delivered',deliveredAt:new Date(Date.now()-10*86400000).toISOString()}});
@@ -73,6 +73,68 @@ test('business publishing, safety boundaries and order policy snapshots', {timeo
     const compact=await app.db.getStore({platformConfig:true},{compactConfig:true});assert.equal(compact.platformConfig.businessDraft,undefined);compact.platformConfig.globalFreeShippingMinLkr=123;
     await app.db.persistStore(compact);
     const stored=await app.mongo.collection('platformconfigs').findOne({key:'main_config'});assert.equal(stored.businessDraft.identity.name,'Must not publish');assert.equal(stored.globalFreeShippingMinLkr,123);
+  });
+
+  await t.test('temporary checkout lock defaults closed on legacy configs, blocks new orders server-side, preserves quotes/replays/CSRF, and is owner-controlled',async()=>{
+    await app.mongo.collection('platformconfigs').updateOne({key:'main_config'},{$unset:{businessSettings:'',businessDraft:''}});
+    const home=await req('/marketplace/home');
+    const categories=await req('/marketplace/categories');
+    assert.equal(home.data.businessSettings.checkout.locked,true);
+    assert.equal(categories.data.businessSettings.checkout.locked,true);
+    assert.equal((await req('/orders/quote',null,{items:[{productId:'prd_test_lamp',quantity:1}],destinationDistrict:'Colombo'})).status,200);
+    const body={items:[{productId:'prd_test_lamp',quantity:1}],shippingAddress,paymentMethod:'COD',codConfirmedByCustomer:true};
+    const blocked=await req('/orders/checkout',null,body,'POST',{'Idempotency-Key':randomUUID()});
+    assert.equal(blocked.status,503);
+    assert.equal(blocked.data.code,'CHECKOUT_LOCKED');
+    assert.equal(blocked.data.message,DEFAULT_BUSINESS_SETTINGS.checkout.message);
+    assert.equal(await app.mongo.collection('orders').countDocuments({}),0);
+    assert.equal(await app.mongo.collection('suborders').countDocuments({}),0);
+    assert.equal(await app.mongo.collection('checkoutrequests').countDocuments({}),0);
+    assert.equal(await app.mongo.collection('ordernotifications').countDocuments({}),0);
+    assert.equal(await app.mongo.collection('orderdocuments').countDocuments({}),0);
+    assert.equal((await app.mongo.collection('products').findOne({_id:'prd_test_lamp'})).stock,100);
+    assert.equal(await app.mongo.collection('operationalmetrics').countDocuments({name:{$in:['checkout_failure','server_error']}}),0);
+    assert.ok(await app.mongo.collection('operationalmetrics').findOne({name:'checkout_rejected'}));
+
+    // Browser cookie authentication still enforces CSRF while checkout is locked.
+    const browserCustomer=await req('/auth/login',null,{email:accounts.customer,password:TEST_PASSWORD},'POST',{'X-Yaans-Client':'browser'});
+    const customerCookie=browserCustomer.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+    assert.equal((await req('/orders/checkout',null,body,'POST',{Cookie:customerCookie,'Idempotency-Key':randomUUID()})).status,403);
+
+    // Non-owner roles cannot unlock checkout; owner draft does not unlock publicly until published.
+    const admin=await login(accounts.admin,true),customer=await login(accounts.customer),seller=await login(accounts.seller);
+    const unlocked=fresh();unlocked.checkout.locked=false;
+    for(const token of [customer,seller])assert.equal((await req(settingsPath+'/draft',token,{revision:0,settings:unlocked,currentPassword:TEST_PASSWORD},'PUT')).status,403);
+    const draft=await req(settingsPath+'/draft',admin,{revision:0,settings:unlocked,currentPassword:TEST_PASSWORD},'PUT');
+    assert.equal(draft.status,200);
+    assert.equal((await req('/orders/checkout',null,body,'POST',{'Idempotency-Key':randomUUID()})).status,503);
+    assert.equal((await req(settingsPath+'/publish',admin,{revision:draft.data.revision,currentPassword:TEST_PASSWORD})).status,200);
+
+    // Once unlocked, checkout commits cleanly; after re-locking, new orders fail while replays and tracking/cancellation still work.
+    const committedKey=randomUUID();
+    const placed=await req('/orders/checkout',null,body,'POST',{'Idempotency-Key':committedKey});
+    assert.equal(placed.status,201);
+    const relocked=fresh();relocked.checkout.locked=true;relocked.checkout.title='Temporarily Paused';relocked.checkout.message='Purchasing will reopen shortly.';
+    await publish(admin,relocked);
+    const blockedAfterRelock=await req('/orders/checkout',null,body,'POST',{'Idempotency-Key':randomUUID()});
+    assert.equal(blockedAfterRelock.status,503);
+    assert.equal(blockedAfterRelock.data.code,'CHECKOUT_LOCKED');
+    assert.equal(blockedAfterRelock.data.message,'Purchasing will reopen shortly.');
+    assert.equal(await app.mongo.collection('orders').countDocuments({}),1);
+    const replayed=await req('/orders/checkout',null,body,'POST',{'Idempotency-Key':committedKey});
+    assert.equal(replayed.status,200);
+    assert.equal(replayed.data.replayed,true);
+    assert.equal(replayed.data.order._id,placed.data.order._id);
+    assert.equal((await req(`/orders/track?orderNumber=${placed.data.order.orderNumber}`,null,null,'GET',{'X-Order-Access-Token':placed.data.guestAccessToken})).status,200);
+    assert.equal((await req(`/orders/suborders/${placed.data.subOrders[0]._id}/customer-action`,null,{action:'cancel',reason:'Changed mind'},'POST',{'X-Order-Access-Token':placed.data.guestAccessToken})).status,200);
+
+    // Restoring a historical publication created before the checkout field existed defaults safely to locked.
+    const { checkout: _omitted, ...legacySettings } = fresh();
+    await app.mongo.collection('businesspublications').insertOne({_id:99,settings:legacySettings,effectiveAt:'2026-01-01T00:00:00.000Z'});
+    const latest=(await req(settingsPath,admin)).data;
+    const restored=await req(settingsPath+'/restore',admin,{revision:latest.revision,version:99,currentPassword:TEST_PASSWORD});
+    assert.equal(restored.status,200);
+    assert.equal((await req(settingsPath,admin)).data.draft.checkout.locked,true);
   });
 
 });

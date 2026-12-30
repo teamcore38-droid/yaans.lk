@@ -54,7 +54,16 @@ export function MarketplaceProvider({ children }) {
   const quoteLoading = cartItems.length > 0 && (!quoteMatches || quoteState.loading);
   const retryCartQuote = useCallback(() => setQuoteVersion((version) => version + 1), []);
   const [toast, setToast] = useState(null);
-  const [businessConfig, setBusinessConfig] = useState({});
+  const [businessConfig, setBusinessConfig] = useState(() => {
+    const cached = getCachedApiResponse('/marketplace/categories') || getCachedApiResponse('/marketplace/home');
+    return cached?.businessSettings ? {
+      businessSettings: cached.businessSettings,
+      businessVersion: cached.businessVersion || 0,
+      businessEffectiveAt: cached.businessEffectiveAt,
+      codEnabledGlobally: cached.codEnabledGlobally,
+      commissionRates: cached.commissionRates
+    } : {};
+  });
   const [categories, setCategories] = useState(() =>
     getCachedApiResponse('/marketplace/categories')?.categories ||
     getCachedApiResponse('/marketplace/home')?.categories || []

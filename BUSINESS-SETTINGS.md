@@ -18,6 +18,7 @@ No staff account, seller account, public registration request or generic profile
 - Returns: enabled state, days from recorded delivery, refund processing target, reason lists, category/product eligibility exceptions and safe cancellation stages. New package return rules and parent policy snapshots are saved atomically at checkout. Whole-package returns use the most restrictive item policy; individual-item return processing is not introduced by this change.
 - References: bank choices, seller types, optional type-level commission rates and approved courier selections/tracking templates. Retirement preserves historical seller types. New sellers inherit current defaults with no fixed five-percent commission override; existing negotiated overrides remain unchanged. Signup advertises the same rates used in quotes.
 - Notification copy: new-order and view-order labels. Existing sound preferences, visible polling, failure backoff and authentication remain intact.
+- Checkout availability: owner-controlled temporary checkout lock (`checkout.locked`, `checkout.title`, `checkout.message`), defaulting to locked until explicitly published open. Enforced server-side inside the checkout transaction (`503 CHECKOUT_LOCKED`) without blocking price quotes, existing order tracking/returns, or idempotent replay recovery, and mirrored on `/checkout` with a blurred grayscale backdrop and lock dialog.
 
 ## Orders and policy versions
 

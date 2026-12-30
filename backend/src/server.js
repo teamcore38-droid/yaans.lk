@@ -138,13 +138,13 @@ app.use('/api/staff', staffRoutes);
 // Global error handler
 app.use(async (err, _req, res, _next) => {
   const status = err.status || (err.name==='MulterError' ? (/SIZE|COUNT|LIMIT_PART/.test(err.code)?413:400) : err.code === 11000 ? 409 : /Mongo|Mongoose/.test(err.name) ? 503 : 500);
-  if (status >= 500) {
+  if (status >= 500 && err.code !== 'CHECKOUT_LOCKED') {
     console.error('[Yaans.lk API Error]', { status, name: err.name, code: err.code });
     await recordOperationalEvent(/Mongo|Mongoose/.test(err.name) ? 'database_error' : 'server_error');
   }
   if(status===403)await recordSecurityEvent('request_denied',{ip:_req.ip,userId:_req.user?._id,role:_req.user?.role,outcome:'denied'});
   if(status===429)return sendRateLimited(res,err.retryAfter || Number(res.getHeader('Retry-After')) || 60);
-  res.status(status).json({ message: err.name==='MulterError'?'The upload exceeds the permitted file, field or nesting limits.':err.status ? err.message : status === 409 ? 'A record with these details already exists.' : 'The request could not be saved. Please try again.', ...(['WRITE_CONFLICT', 'IDEMPOTENCY_CONFLICT'].includes(err.code) ? { code: err.code } : {}) });
+  res.status(status).json({ message: err.name==='MulterError'?'The upload exceeds the permitted file, field or nesting limits.':err.status ? err.message : status === 409 ? 'A record with these details already exists.' : 'The request could not be saved. Please try again.', ...(['WRITE_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'CHECKOUT_LOCKED'].includes(err.code) ? { code: err.code } : {}) });
 });
 
 // Only listen on local TCP port when not imported as a Vercel Serverless Function

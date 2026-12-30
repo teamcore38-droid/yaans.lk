@@ -12,7 +12,7 @@ router.use(authenticate, requireRole('admin'));
 router.use((_req,res,next)=>{res.set('Cache-Control','private, no-store');next();});
 router.get('/', async (_req,res)=>{
   const {platformConfig:config}=await getStore({platformConfig:true});
-  res.json({settings:businessSettings(config),draft:config.businessDraft || businessSettings(config),revision:config.businessRevision||0,version:config.businessVersion||0,hasDraft:Boolean(config.businessDraft),history:(config.businessHistory||[]).map(({version,effectiveAt,actorId})=>({version,effectiveAt,actorId}))});
+  res.json({settings:businessSettings(config),draft:config.businessDraft ? businessSettings({businessSettings:config.businessDraft}) : businessSettings(config),revision:config.businessRevision||0,version:config.businessVersion||0,hasDraft:Boolean(config.businessDraft),history:(config.businessHistory||[]).map(({version,effectiveAt,actorId})=>({version,effectiveAt,actorId}))});
 });
 router.use(sharedRateLimit('business-settings',15,15*60000,req=>req.user._id));
 router.use(async(req,_res,next)=>{
@@ -24,7 +24,7 @@ async function update(req,publish){
     if(!Number.isSafeInteger(req.body.revision)||req.body.revision!==(config.businessRevision||0))throw httpError(409,'Settings changed. Reload before saving.');
     if(publish){
       if(!config.businessDraft)throw httpError(400,'Save a draft before publishing.');
-      const settings=validateBusinessSettings(config.businessDraft);
+      const settings=validateBusinessSettings(businessSettings({businessSettings:config.businessDraft}));
       const removed = businessSettings(config).references.sellerTypes.filter(type=>!settings.references.sellerTypes.some(next=>next.name===type.name)).map(type=>type.name);
       if(removed.length && await mongoose.connection.db.collection('sellers').findOne({sellerType:{$in:removed}},{session,projection:{_id:1}})) throw httpError(400,'Retire a seller type by disabling it instead of removing a type used by sellers.');
       const current={version:config.businessVersion||0,effectiveAt:config.businessEffectiveAt||null,settings:businessSettings(config)};
@@ -46,7 +46,7 @@ router.post('/restore',async(req,res)=>{
   if(!Number.isSafeInteger(req.body.version))throw httpError(400,'Invalid history version.');
   const previous=await mongoose.connection.db.collection('businesspublications').findOne({_id:req.body.version},{maxTimeMS:3000}) || (store.platformConfig.businessHistory||[]).find(item=>item.version===req.body.version);
   if(!previous)throw httpError(404,'Published version not found.');
-  req.body.settings=previous.settings;res.json(await update(req,false));
+  req.body.settings=businessSettings({businessSettings:previous.settings});res.json(await update(req,false));
 });
 router.patch('/sellers/:id/shipping',async(req,res)=>{
   const store=await getStore({sellers:idFilter(req.params.id),platformConfig:true});

@@ -95,6 +95,11 @@ export const DEFAULT_BUSINESS_SETTINGS = {
     "maxQuantityPerSelection": 99,
     "maxCartSelections": 50
   },
+  "checkout": {
+    "locked": true,
+    "title": "Checkout Temporarily Locked",
+    "message": "Product purchasing is temporarily paused and will open again soon. Feel free to keep browsing our marketplace and saving your favorite items — we'll be ready for your order shortly."
+  },
   "references": {
     "banks": [
       "Bank of Ceylon (BOC)",

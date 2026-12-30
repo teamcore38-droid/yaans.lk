@@ -5,11 +5,14 @@ import { validateBusinessSettings } from '../src/services/businessSettings.js';
 import { calculateSellerDeliveryFee, SRI_LANKA_DISTRICTS } from '../src/config/sriLankaDistricts.js';
 const fresh=()=>structuredClone(DEFAULT_BUSINESS_SETTINGS);
 test('business settings default safely and reject unbounded or unsafe configurations',()=>{
+  assert.equal(DEFAULT_BUSINESS_SETTINGS.checkout.locked,true);
+  assert.equal(businessSettings({}).checkout.locked,true);
   assert.deepEqual(validateBusinessSettings(fresh()),fresh());
-  for(const mutate of [s=>s.pricing.maxQuantityPerSelection=100,s=>s.pricing.maxCartSelections=51,s=>s.home.homemade.limit=100,s=>s.home.intervalMs=10,s=>s.navigation.mobileLinks[0].href='//evil.invalid',s=>s.identity.logo='javascript:alert(1)',s=>s.returns.cancelStatuses=['shipped'],s=>s.returns.days=0,s=>s.references.sellerTypes[0].commissionPercent=101,s=>s.returns.cancelReasons=[''],s=>s.references.banks=[''],s=>s.extraSecret='unsupported']){
+  for(const mutate of [s=>s.pricing.maxQuantityPerSelection=100,s=>s.pricing.maxCartSelections=51,s=>s.home.homemade.limit=100,s=>s.home.intervalMs=10,s=>s.navigation.mobileLinks[0].href='//evil.invalid',s=>s.identity.logo='javascript:alert(1)',s=>s.returns.cancelStatuses=['shipped'],s=>s.returns.days=0,s=>s.references.sellerTypes[0].commissionPercent=101,s=>s.returns.cancelReasons=[''],s=>s.references.banks=[''],s=>s.checkout.locked='yes',s=>s.checkout.title='   ',s=>s.checkout.title='x'.repeat(121),s=>s.checkout.message='',s=>s.checkout.message='x'.repeat(501),s=>s.extraSecret='unsupported']){
     const settings=fresh();mutate(settings);assert.throws(()=>validateBusinessSettings(settings),error=>error.status===400);
   }
   assert.equal(businessSettings({businessSettings:{identity:{name:'Custom'}}}).identity.supportEmail,'support@yaans.lk');
+  assert.equal(businessSettings({businessSettings:{identity:{name:'Custom'}}}).checkout.locked,true);
 });
 test('same-district windows, preparation and surcharge use the configured rules',()=>{
   const districts=structuredClone(SRI_LANKA_DISTRICTS);districts[0].estimatedDays='4-6 business days';
